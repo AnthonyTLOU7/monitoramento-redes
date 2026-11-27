@@ -25,9 +25,10 @@ uma resposta mais rápida a falhas.
 ## 3. Funcionalidades
 
 - Monitoramento de múltiplos sites por HTTP/HTTPS.
-- Identificação de códigos de resposta HTTP.
+- Classificação dos resultados HTTP com uma descrição no terminal.
 - Medição do tempo de resposta em milissegundos.
 - Detecção de serviços online e offline.
+- Resumo por ciclo com total de sites, quantidade de sites online e offline e tempo médio de resposta.
 - Envio de alertas automáticos ao Discord.
 - Notificação quando um serviço volta a funcionar.
 - Prevenção de alertas repetidos enquanto a falha persiste.
@@ -35,6 +36,28 @@ uma resposta mais rápida a falhas.
 - Armazenamento do histórico em JSON.
 - Tratamento de erros de conexão e timeout.
 - Configuração de credenciais por variáveis de ambiente.
+
+### Resultados no terminal
+
+| Resultado da verificação | Descrição exibida |
+| --- | --- |
+| HTTP 200 a 399 | Online |
+| HTTP 403 | Acesso proibido |
+| HTTP 404 | Página não encontrada |
+| HTTP 500 | Erro interno do servidor |
+| HTTP 503 | Serviço indisponível |
+| Demais códigos fora da faixa de 200 a 399 | Erro HTTP |
+| Falha de conexão | Falha de conexão |
+| Tempo limite excedido | Tempo limite excedido (timeout) |
+
+Nos casos de HTTP 403 e 404, o servidor respondeu e pode continuar
+disponível para outras requisições. A classificação offline se refere ao
+resultado da verificação da URL monitorada.
+
+Ao final de cada ciclo, o terminal exibe o total de sites verificados e as
+quantidades de sites online e offline. A média inclui todos os tempos de
+resposta registrados, mesmo em respostas HTTP de erro. Se nenhuma
+verificação registrar um tempo, o resumo informa isso no lugar da média.
 
 ## 4. Tecnologias utilizadas
 
@@ -189,7 +212,8 @@ Cada verificação gera um registro com:
 - Código HTTP.
 - Tempo de resposta.
 - Estado online ou offline.
-- Descrição do erro, quando houver.
+- Descrição da verificação nos novos registros.
+- Detalhes do erro de requisição, quando houver.
 
 O histórico é armazenado localmente em `data/historico.json`.
 
