@@ -36,7 +36,7 @@ def descrever_erro_http(codigo):
 
 
 def classificar_resultado(resultado):
-    """Determina a categoria exibida no resumo do terminal."""
+    """Determina a categoria exibida no resumo do monitoramento."""
     codigo = resultado["status_code"]
     if resultado["online"]:
         return "online"
@@ -53,8 +53,6 @@ def classificar_resultado(resultado):
 def verificar_site(url):
     """Verifica a disponibilidade e o tempo de resposta de um site."""
 
-    data_hora = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
-
     try:
         resposta = requests.get(url, timeout=5)
 
@@ -66,7 +64,6 @@ def verificar_site(url):
 
         resultado = {
             "url": url,
-            "data_hora": data_hora,
             "status_code": status_code,
             "tempo_resposta_ms": tempo_resposta,
             "online": online,
@@ -83,7 +80,6 @@ def verificar_site(url):
 
         resultado = {
             "url": url,
-            "data_hora": data_hora,
             "status_code": None,
             "tempo_resposta_ms": None,
             "online": False,
@@ -91,4 +87,5 @@ def verificar_site(url):
             "erro": str(erro)
         }
 
+    resultado["data_hora"] = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
     return resultado

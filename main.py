@@ -1,10 +1,12 @@
 
 import time
+from datetime import datetime
+
 import schedule
 
 from monitor import classificar_resultado, verificar_site
-from discord_alert import enviar_alerta, enviar_recuperacao
-from config import obter_intervalo, validar_webhook
+from discord_alert import enviar_alerta, enviar_recuperacao, enviar_resumo
+from config import obter_intervalo, obter_intervalo_resumo, validar_webhook
 from historico import salvar_historico
 
 BRANCO = "\033[37m"
@@ -29,40 +31,53 @@ sites = [
 
 # Obtém o intervalo validado pelo config.py
 intervalo = obter_intervalo()
+intervalo_resumo = obter_intervalo_resumo()
 
 # Guarda o último estado conhecido de cada site
 estados_anteriores = {}
+falhas_em_andamento = {}
 
 
-def exibir_resumo(resultados_por_site):
-    grupos = {categoria: [] for categoria in CATEGORIAS_RESUMO}
+def montar_resumo(resultados_por_site):
+    grupos = {titulo: [] for titulo, _ in CATEGORIAS_RESUMO.values()}
     tempos_resposta = []
 
     for resultado in resultados_por_site.values():
         categoria = classificar_resultado(resultado)
-        grupos[categoria].append(resultado)
+        titulo, _ = CATEGORIAS_RESUMO[categoria]
+        grupos[titulo].append(resultado)
         tempo_resposta = resultado["tempo_resposta_ms"]
         if tempo_resposta is not None:
             tempos_resposta.append(tempo_resposta)
-
-    print(f"\n{BRANCO}Resumo da verificação{RESET}")
-    print(f"{BRANCO}Total de sites monitorados: {len(resultados_por_site)}{RESET}")
-    for categoria, (titulo, cor) in CATEGORIAS_RESUMO.items():
-        if grupos[categoria] or categoria == "online":
-            print(f"{cor}{titulo}: {len(grupos[categoria])}{RESET}")
 
     texto_media = "sem tempos registrados"
     if tempos_resposta:
         media = sum(tempos_resposta) / len(tempos_resposta)
         texto_media = f"{media:.2f} ms"
-    print(f"{AZUL}Tempo médio de resposta: {texto_media}{RESET}")
+    return {
+        "total": len(resultados_por_site),
+        "grupos": grupos,
+        "tempo_medio": texto_media,
+        "data_hora": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
+    }
 
+
+def exibir_resumo(resumo):
+    grupos = resumo["grupos"]
+    print(f"\n{BRANCO}Resumo da verificação{RESET}")
+    print(f"{BRANCO}Total de sites monitorados: {resumo['total']}{RESET}")
     for categoria, (titulo, cor) in CATEGORIAS_RESUMO.items():
-        if not grupos[categoria]:
+        if grupos[titulo] or categoria == "online":
+            print(f"{cor}{titulo}: {len(grupos[titulo])}{RESET}")
+
+    print(f"{AZUL}Tempo médio de resposta: {resumo['tempo_medio']}{RESET}")
+
+    for titulo, cor in CATEGORIAS_RESUMO.values():
+        if not grupos[titulo]:
             continue
 
         print(f"\n{cor}{titulo}{RESET}")
-        for resultado in grupos[categoria]:
+        for resultado in grupos[titulo]:
             codigo = resultado["status_code"]
             codigo_http = f"HTTP {codigo}" if codigo is not None else "Sem código HTTP"
             print(
@@ -70,7 +85,7 @@ def exibir_resumo(resultados_por_site):
             )
 
 
-def executar_monitoramento():
+def executar_monitoramento(notificar=True):
     print("\n================================")
     print("  INICIANDO VERIFICAÇÃO")
     print("================================")
@@ -79,6 +94,7 @@ def executar_monitoramento():
 
     for site in sites:
         resultado = verificar_site(site)
+        instante = time.monotonic()
         resultados_por_site[site] = resultado
         # Registra a verificação em JSON
         salvar_historico(resultado)
@@ -103,26 +119,26 @@ def executar_monitoramento():
         if "erro" in resultado:
             print(f"Erro: {resultado['erro']}")
 
-        if estado_anterior is None:
-            # Primeira verificação
-            if not online:
+        if not online and estado_anterior is not False:
+            falhas_em_andamento[site] = (resultado["data_hora"], instante)
+            if estado_anterior:
+                print("Nova falha detectada!")
+            if notificar:
                 enviar_alerta(resultado)
 
-        elif estado_anterior and not online:
-            # A verificação anterior teve sucesso e a atual falhou
-            print("Nova falha detectada!")
-            enviar_alerta(resultado)
-
-        elif not estado_anterior and online:
-            # A verificação voltou a ter sucesso
+        elif online and estado_anterior is False:
+            inicio_falha, instante_inicio = falhas_em_andamento.pop(site)
             print("A URL voltou a responder com sucesso!")
-            enviar_recuperacao(resultado)
+            if notificar:
+                enviar_recuperacao(resultado, inicio_falha, instante - instante_inicio)
 
         # Atualiza o estado conhecido
         estados_anteriores[site] = online
 
     print("\nVerificação finalizada!")
-    exibir_resumo(resultados_por_site)
+    resumo = montar_resumo(resultados_por_site)
+    exibir_resumo(resumo)
+    return resumo
 
 
 def main():
@@ -133,22 +149,31 @@ def main():
 
     print(f"Intervalo configurado: {intervalo} segundos")
 
-    # Verifica a configuração do Discord
-    if not validar_webhook():
-        print("Monitoramento cancelado: configure o webhook.")
-        return
+    discord_ativo = validar_webhook()
+    if discord_ativo:
+        print(f"Intervalo do resumo no Discord: {intervalo_resumo} segundos")
+    else:
+        print("Monitoramento ativo com notificações do Discord desativadas.")
 
     # Primeira verificação imediata
-    executar_monitoramento()
+    ultimo_resumo = executar_monitoramento(discord_ativo)
+    if discord_ativo:
+        enviar_resumo(ultimo_resumo)
 
-    # Agenda verificações periódicas
-    schedule.every(intervalo).seconds.do(executar_monitoramento)
+    def verificar_e_atualizar_resumo():
+        nonlocal ultimo_resumo
+        ultimo_resumo = executar_monitoramento(discord_ativo)
+
+    agendador = schedule.Scheduler()
+    agendador.every(intervalo).seconds.do(verificar_e_atualizar_resumo)
+    if discord_ativo:
+        agendador.every(intervalo_resumo).seconds.do(lambda: enviar_resumo(ultimo_resumo))
 
     print("\nMonitoramento ativo. Pressione Ctrl+C para parar.")
 
     try:
         while True:
-            schedule.run_pending()
+            agendador.run_pending()
             time.sleep(1)
 
     except KeyboardInterrupt:

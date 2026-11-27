@@ -29,8 +29,9 @@ uma resposta mais rápida a falhas.
 - Medição do tempo de resposta em milissegundos.
 - Detecção de serviços online e offline.
 - Resumo por ciclo com cores, contagem e lista de sites por categoria e tempo médio de resposta.
-- Envio de alertas automáticos ao Discord.
-- Notificação quando um serviço volta a funcionar.
+- Alertas do Discord em vermelho para indisponibilidade e em laranja para erros HTTP 4xx.
+- Notificação de recuperação em verde, com a duração da falha detectada.
+- Resumo geral em azul no Discord, enviado após o primeiro ciclo e em intervalos configuráveis.
 - Prevenção de alertas repetidos enquanto a falha persiste.
 - Agendamento automático de verificações.
 - Armazenamento do histórico em JSON.
@@ -131,10 +132,10 @@ monitoramento-redes/
 
 - **main.py:** controla a execução e o agendamento do monitoramento.
 - **monitor.py:** realiza as requisições HTTP e verifica a disponibilidade dos sites.
-- **discord_alert.py:** envia alertas de falha e recuperação ao Discord.
+- **discord_alert.py:** envia os embeds de falha, recuperação e resumo ao Discord.
 - **config.py:** carrega e valida as configurações do sistema.
 - **historico.py:** registra os resultados das verificações em JSON.
-- **teste_recuperacao.py:** simula uma queda e recuperação para testar as notificações.
+- **teste_recuperacao.py:** simula uma sequência de falhas e recuperação para validar os embeds.
 - **requirements.txt:** lista as dependências do projeto.
 - **.env.example:** apresenta as variáveis de ambiente necessárias.
 - **.gitignore:** impede o versionamento de arquivos privados e temporários.
@@ -148,7 +149,7 @@ monitoramento-redes/
 
 - Python 3.10 ou superior
 - Conexão com a internet
-- Webhook de um canal do Discord
+- Webhook de um canal do Discord para receber notificações
 
 ### Instalação
 
@@ -181,7 +182,8 @@ Crie um arquivo `.env` com base no `.env.example`:
 
 ```dotenv
 DISCORD_WEBHOOK_URL=COLE_SEU_WEBHOOK_AQUI
-CHECK_INTERVAL=60
+CHECK_INTERVAL=30
+SUMMARY_INTERVAL=300
 ```
 
 Execute o programa:
@@ -192,20 +194,36 @@ python main.py
 
 Para interromper, pressione Ctrl+C.
 
+Os intervalos são em segundos. Com os valores padrão, o monitor confere as
+URLs a cada 30 segundos e envia o resumo geral ao Discord a cada 5 minutos.
+Com o webhook ausente ou inválido, o terminal e o histórico continuam ativos.
+
 ## 8. Funcionamento dos alertas
 
 O programa verifica o estado dos sites periodicamente. Para as notificações
 do Discord, respostas HTTP 200 a 399 contam como sucesso da verificação.
 
-- Se um site estiver offline na primeira verificação,
-  um alerta será enviado.
-- Se um site passar de online para offline,
-  um novo alerta será enviado.
-- Enquanto continuar offline, o alerta não será repetido.
-- Quando voltar a ficar online, será enviada uma
-  notificação de recuperação.
+- **Vermelho** para indisponibilidade detectada, erros HTTP 5xx, falhas de conexão e timeouts.
+- **Laranja** para HTTP 401 e 403 e para os demais HTTP 4xx, como 404. Nesses casos o servidor respondeu.
+- **Verde** quando a URL volta a responder com sucesso.
 
-Os estados anteriores são mantidos em memória durante a execução.
+O monitor envia um alerta na primeira falha de cada sequência e uma
+notificação na recuperação. Cada embed informa endereço, código HTTP,
+descrição, tempo de resposta e data e hora. A recuperação inclui o início
+da falha e o tempo entre a primeira falha detectada e o primeiro sucesso.
+Para um erro HTTP 4xx, esse intervalo mede a falha da verificação daquela URL.
+
+O estado e o início das falhas são mantidos em memória durante a execução.
+Se o webhook falhar, o programa registra o erro no terminal e continua
+as verificações.
+
+### Resumo geral no Discord
+
+O resumo em azul é enviado após o primeiro ciclo e depois conforme
+o valor de `SUMMARY_INTERVAL`. Cada envio usa o último ciclo concluído
+e inclui a data e a hora, a contagem por categoria, a média de resposta
+e os detalhes das URLs. Em listas longas, a exibição dos detalhes é abreviada
+e as contagens continuam incluindo todas as URLs. [Limites dos embeds do Discord](https://docs.discord.com/developers/resources/message#embed-limits)
 
 ## 9. Histórico em JSON
 
@@ -227,8 +245,9 @@ O histórico é armazenado localmente em `data/historico.json`.
 - Identificação de resposta HTTP 503.
 - Envio de alertas reais ao Discord.
 - Prevenção de alertas duplicados.
-- Teste simulado de queda e recuperação,
-  com envio real das notificações ao Discord.
+- Teste automatizado de falha e recuperação com `python teste_recuperacao.py`.
+  O teste valida a duração, as cores dos embeds e a prevenção de alertas repetidos
+  com o envio ao Discord simulado.
 - Registro automático das verificações em JSON.
 
 ## 11. Segurança

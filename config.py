@@ -5,28 +5,36 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
-def obter_intervalo():
-    """Obtém e valida o intervalo de monitoramento."""
-
-    valor = os.getenv("CHECK_INTERVAL", "60")
-
+def _obter_intervalo(variavel, padrao):
     try:
-        intervalo = int(valor)
-
-        if intervalo <= 0:
-            raise ValueError("O intervalo deve ser maior que zero.")
-
-        return intervalo
-
+        intervalo = int(os.getenv(variavel, str(padrao)))
+        if intervalo > 0:
+            return intervalo
     except ValueError:
-        print("AVISO: Intervalo inválido. Usando 60 segundos.")
-        return 60
+        pass
+
+    print(f"AVISO: {variavel} inválido. Usando {padrao} segundos.")
+    return padrao
+
+
+def obter_intervalo():
+    """Obtém o intervalo entre verificações, em segundos."""
+    return _obter_intervalo("CHECK_INTERVAL", 30)
+
+
+def obter_intervalo_resumo():
+    """Obtém o intervalo entre resumos do Discord, em segundos."""
+    return _obter_intervalo("SUMMARY_INTERVAL", 300)
+
+
+def obter_webhook():
+    return os.getenv("DISCORD_WEBHOOK_URL", "").strip()
 
 
 def validar_webhook():
     """Verifica se o webhook do Discord está configurado."""
 
-    webhook = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
+    webhook = obter_webhook()
 
     if not webhook:
         print("ERRO: Webhook do Discord não configurado.")
