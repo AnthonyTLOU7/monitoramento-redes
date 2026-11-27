@@ -28,7 +28,7 @@ uma resposta mais rápida a falhas.
 - Classificação dos resultados HTTP com uma descrição no terminal.
 - Medição do tempo de resposta em milissegundos.
 - Detecção de serviços online e offline.
-- Resumo por ciclo com total de sites, quantidade de sites online e offline e tempo médio de resposta.
+- Resumo por ciclo com cores, contagem e lista de sites por categoria e tempo médio de resposta.
 - Envio de alertas automáticos ao Discord.
 - Notificação quando um serviço volta a funcionar.
 - Prevenção de alertas repetidos enquanto a falha persiste.
@@ -39,25 +39,28 @@ uma resposta mais rápida a falhas.
 
 ### Resultados no terminal
 
-| Resultado da verificação | Descrição exibida |
-| --- | --- |
-| HTTP 200 a 399 | Online |
-| HTTP 403 | Acesso proibido |
-| HTTP 404 | Página não encontrada |
-| HTTP 500 | Erro interno do servidor |
-| HTTP 503 | Serviço indisponível |
-| Demais códigos fora da faixa de 200 a 399 | Erro HTTP |
-| Falha de conexão | Falha de conexão |
-| Tempo limite excedido | Tempo limite excedido (timeout) |
+O resumo usa cores ANSI no terminal integrado do VS Code no Windows.
 
-Nos casos de HTTP 403 e 404, o servidor respondeu e pode continuar
-disponível para outras requisições. A classificação offline se refere ao
-resultado da verificação da URL monitorada.
+| Informação ou categoria | Cor | O que aparece |
+| --- | --- | --- |
+| Informações gerais | Branco | Título e total de sites monitorados |
+| Sites online | Verde | HTTP 200 a 399 |
+| Serviços indisponíveis | Vermelho | HTTP 5xx, falhas de conexão e timeouts da requisição |
+| Restrições de acesso | Amarelo | HTTP 401 (Autenticação necessária) e 403 (Acesso proibido) |
+| Demais erros | Amarelo | HTTP 404 (Página não encontrada), outros HTTP 4xx e falhas fora das demais categorias |
+| Tempo médio de resposta | Azul | Média dos tempos registrados em milissegundos |
 
-Ao final de cada ciclo, o terminal exibe o total de sites verificados e as
-quantidades de sites online e offline. A média inclui todos os tempos de
-resposta registrados, mesmo em respostas HTTP de erro. Se nenhuma
-verificação registrar um tempo, o resumo informa isso no lugar da média.
+Nos casos de HTTP 401, 403 e 404, o servidor respondeu e pode continuar
+disponível para outras requisições. No resumo, a categoria descreve o
+resultado da URL consultada.
+
+Os contadores de falhas aparecem quando há resultados na categoria.
+Abaixo dos contadores e da média, cada grupo lista os endereços, os códigos
+HTTP e as descrições. Códigos 4xx menos comuns exibem a descrição padrão
+do HTTP quando disponível. Falhas sem resposta aparecem com `Sem código HTTP`.
+Se uma URL estiver repetida, o resumo usa apenas seu último resultado no
+ciclo, inclusive no cálculo da média. A média também inclui tempos de
+respostas HTTP de erro e informa quando não há medições.
 
 ## 4. Tecnologias utilizadas
 
@@ -191,7 +194,8 @@ Para interromper, pressione Ctrl+C.
 
 ## 8. Funcionamento dos alertas
 
-O programa verifica o estado dos sites periodicamente.
+O programa verifica o estado dos sites periodicamente. Para as notificações
+do Discord, respostas HTTP 200 a 399 contam como sucesso da verificação.
 
 - Se um site estiver offline na primeira verificação,
   um alerta será enviado.
